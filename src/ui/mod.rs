@@ -1,0 +1,13 @@
+pub mod changes;
+pub mod explorer;
+pub mod history;
+pub mod item_table;
+pub mod largest;
+pub mod overview;
+pub mod preferences;
+pub mod scan_bar;
+pub mod skipped;
+pub mod theme;
+pub mod treemap;
+pub mod types;
+pub mod widgets;

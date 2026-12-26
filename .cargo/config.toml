@@ -1,0 +1,4 @@
+# The GNU Rust toolchain ships `dlltool` without the assembler it needs, so
+# use the complete one from MSYS2. Adjust the path if MSYS2 lives elsewhere.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-Cdlltool=C:/msys64/ucrt64/bin/dlltool.exe"]

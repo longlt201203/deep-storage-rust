@@ -1,0 +1,43 @@
+[package]
+name = "deep-storage"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "A read-only, high-performance map of everything on your disks."
+license = "MIT"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
+egui = { version = "0.38.1", default-features = false }
+egui_extras = { version = "0.38.1", default-features = false }
+egui-phosphor = "0.15.0"
+tray-icon = { version = "0.29.0", default-features = false }
+rfd = "0.18.0"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk"] }
+streemap = "0.1.0"
+parking_lot = "0.12.5"
+rustc-hash = "2.1.5"
+memchr = "2.8.4"
+bytemuck = { version = "1", features = ["derive"] }
+lz4_flex = "1.0.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6.0.0"
+memmap2 = "0.9"
+jiff = "0.2"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Threading",
+  "Win32_System_SystemServices",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"

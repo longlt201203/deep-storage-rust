@@ -1,0 +1,76 @@
+# Builds the app and publishes a GitHub release for every `release-<version>`
+# branch. `release-1.0_alpha` becomes the release `v1.0_alpha`. Pushing more
+# commits to the branch updates that release.
+name: Release
+
+on:
+  push:
+    branches: ["release-*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Builds the C runtime in, so users need no Visual C++ package.
+      RUSTFLAGS: -Ctarget-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the version from the branch name
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^release-', ''
+          if ($version -notmatch '^\d+(\.\d+)*([._-][0-9A-Za-z]+)*$') {
+            throw "Expected a branch such as release-1.0 or release-1.0_alpha, got '$env:GITHUB_REF_NAME'."
+          }
+          # Anything after the numbers (alpha, beta, rc1) marks a pre-release.
+          $prerelease = ($version -match '[A-Za-z]').ToString().ToLower()
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "TAG=v$version" >> $env:GITHUB_ENV
+          "PRERELEASE=$prerelease" >> $env:GITHUB_ENV
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup default stable-x86_64-pc-windows-msvc
+
+      - name: Build
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Package
+        run: |
+          $name = "deep-storage-$env:VERSION-windows-x64"
+          New-Item -ItemType Directory dist, $name | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/deep-storage.exe, README.md $name
+          Compress-Archive -Path $name -DestinationPath "dist/$name.zip"
+          $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Set-Content "dist/$name.zip.sha256"
+
+      - name: Publish the release
+        run: |
+          $files = (Get-ChildItem dist -File).FullName
+          $existing = gh release list --limit 1000 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          if ($existing -ccontains $env:TAG) {
+            # The release must point at the commit its files were built from.
+            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$env:TAG" -f "sha=$env:GITHUB_SHA" -F force=true --silent
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            gh release upload $env:TAG $files --clobber
+          } else {
+            gh release create $env:TAG $files --target $env:GITHUB_SHA --title "Deep Storage $env:VERSION" --generate-notes "--prerelease=$env:PRERELEASE"
+          }
+          exit $LASTEXITCODE
