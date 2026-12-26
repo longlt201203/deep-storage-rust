@@ -1,11 +1,10 @@
 # Builds the app and publishes a GitHub release for every `release-<version>`
-# branch. `release-1.0_alpha` becomes the release `v1.0_alpha`. Pushing more
-# commits to the branch updates that release.
+# tag, such as `release-1.0_alpha`.
 name: Release
 
 on:
   push:
-    branches: ["release-*"]
+    tags: ["release-*"]
 
 permissions:
   contents: write
@@ -29,16 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Read the version from the branch name
+      - name: Read the version from the tag
         run: |
           $version = $env:GITHUB_REF_NAME -replace '^release-', ''
           if ($version -notmatch '^\d+(\.\d+)*([._-][0-9A-Za-z]+)*$') {
-            throw "Expected a branch such as release-1.0 or release-1.0_alpha, got '$env:GITHUB_REF_NAME'."
+            throw "Expected a tag such as release-1.0 or release-1.0_alpha, got '$env:GITHUB_REF_NAME'."
           }
           # Anything after the numbers (alpha, beta, rc1) marks a pre-release.
           $prerelease = ($version -match '[A-Za-z]').ToString().ToLower()
           "VERSION=$version" >> $env:GITHUB_ENV
-          "TAG=v$version" >> $env:GITHUB_ENV
           "PRERELEASE=$prerelease" >> $env:GITHUB_ENV
 
       - name: Set up Rust
@@ -61,16 +59,15 @@ jobs:
 
       - name: Publish the release
         run: |
+          $tag = $env:GITHUB_REF_NAME
           $files = (Get-ChildItem dist -File).FullName
           $existing = gh release list --limit 1000 --json tagName --jq '.[].tagName'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-          if ($existing -ccontains $env:TAG) {
-            # The release must point at the commit its files were built from.
-            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$env:TAG" -f "sha=$env:GITHUB_SHA" -F force=true --silent
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            gh release upload $env:TAG $files --clobber
+          if ($existing -ccontains $tag) {
+            # The workflow was run again for the same tag.
+            gh release upload $tag $files --clobber
           } else {
-            gh release create $env:TAG $files --target $env:GITHUB_SHA --title "Deep Storage $env:VERSION" --generate-notes "--prerelease=$env:PRERELEASE"
+            gh release create $tag $files --verify-tag --title "Deep Storage $env:VERSION" --generate-notes "--prerelease=$env:PRERELEASE"
           }
           exit $LASTEXITCODE

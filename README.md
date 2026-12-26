@@ -116,18 +116,16 @@ src/
 
 ## Releases
 
-Pushing a branch named `release-<version>` builds the app on GitHub and
-publishes a release with a zip and its SHA-256 checksum:
+Pushing a tag named `release-<version>` builds the app on GitHub and publishes
+a release with a zip and its SHA-256 checksum:
 
 ```powershell
-git switch -c release-1.0_alpha
-git push -u origin release-1.0_alpha
+git tag release-1.0_alpha
+git push origin release-1.0_alpha
 ```
 
-This creates the release `v1.0_alpha`. Versions containing letters, such as
-`1.0_alpha` or `1.0-rc1`, are marked as pre-releases. Pushing more commits to
-the branch replaces the files of that release. The steps are in
-`.github/workflows/release.yml`.
+Versions containing letters, such as `1.0_alpha` or `1.0-rc1`, are marked as
+pre-releases. The steps are in `.github/workflows/release.yml`.
 
 ## Limitations
 
