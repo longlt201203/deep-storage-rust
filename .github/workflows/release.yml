@@ -1,16 +1,20 @@
-# Builds the app and publishes a GitHub release for every `release-<version>`
-# tag, such as `release-1.0_alpha`.
+# Every push or merge to the `release` branch builds the app and publishes a
+# GitHub release with the next version number.
+#
+# The last number goes up by one each time: v0.1.0, v0.1.1, v0.1.2. For a larger
+# step, set a higher `version` in Cargo.toml and that version is used instead.
 name: Release
 
 on:
   push:
-    tags: ["release-*"]
+    branches: ["release"]
 
 permissions:
   contents: write
 
+# One at a time, so that two runs never pick the same version.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 defaults:
@@ -27,17 +31,32 @@ jobs:
       RUSTFLAGS: -Ctarget-feature=+crt-static
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Everything, because the next version depends on the existing tags.
+          fetch-depth: 0
 
-      - name: Read the version from the tag
+      - name: Choose the version
         run: |
-          $version = $env:GITHUB_REF_NAME -replace '^release-', ''
-          if ($version -notmatch '^\d+(\.\d+)*([._-][0-9A-Za-z]+)*$') {
-            throw "Expected a tag such as release-1.0 or release-1.0_alpha, got '$env:GITHUB_REF_NAME'."
+          $pattern = '^v\d+\.\d+\.\d+$'
+          $current = git tag --points-at HEAD | Where-Object { $_ -match $pattern } | Select-Object -First 1
+          $latest = git tag --list 'v*' | Where-Object { $_ -match $pattern } |
+            ForEach-Object { [version]$_.Substring(1) } | Sort-Object | Select-Object -Last 1
+
+          $declared = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ($declared -notmatch '^\d+\.\d+\.\d+$') {
+            throw "The version in Cargo.toml must look like 1.2.3, got '$declared'."
           }
-          # Anything after the numbers (alpha, beta, rc1) marks a pre-release.
-          $prerelease = ($version -match '[A-Za-z]').ToString().ToLower()
+
+          if ($current) {
+            # This commit was released before, so the workflow was run again.
+            $version = $current.Substring(1)
+          } elseif (-not $latest -or [version]$declared -gt $latest) {
+            $version = $declared
+          } else {
+            $version = "$($latest.Major).$($latest.Minor).$($latest.Build + 1)"
+          }
+          Write-Output "Releasing version $version"
           "VERSION=$version" >> $env:GITHUB_ENV
-          "PRERELEASE=$prerelease" >> $env:GITHUB_ENV
 
       - name: Set up Rust
         run: |
@@ -59,15 +78,18 @@ jobs:
 
       - name: Publish the release
         run: |
-          $tag = $env:GITHUB_REF_NAME
+          $tag = "v$env:VERSION"
           $files = (Get-ChildItem dist -File).FullName
           $existing = gh release list --limit 1000 --json tagName --jq '.[].tagName'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
           if ($existing -ccontains $tag) {
-            # The workflow was run again for the same tag.
+            # Left by an earlier run: replace its files, and publish it if that
+            # run stopped while it was still a draft.
             gh release upload $tag $files --clobber
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            gh release edit $tag --draft=false --target $env:GITHUB_SHA
           } else {
-            gh release create $tag $files --verify-tag --title "Deep Storage $env:VERSION" --generate-notes "--prerelease=$env:PRERELEASE"
+            gh release create $tag $files --target $env:GITHUB_SHA --title "Deep Storage $env:VERSION" --generate-notes
           }
           exit $LASTEXITCODE

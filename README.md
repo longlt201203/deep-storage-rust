@@ -116,16 +116,20 @@ src/
 
 ## Releases
 
-Pushing a tag named `release-<version>` builds the app on GitHub and publishes
-a release with a zip and its SHA-256 checksum:
+Every push or merge to the `release` branch builds the app on GitHub and
+publishes a release with a zip and its SHA-256 checksum. The steps are in
+`.github/workflows/release.yml`.
 
-```powershell
-git tag release-1.0_alpha
-git push origin release-1.0_alpha
-```
+1. In Claude Code, on `main`, run `/release`. It compares `main` with the
+   `release` branch on `origin`, chooses the version, and updates
+   `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock` and this file. To choose the
+   version yourself, use `/release 1.0.0` or `/release minor`.
+2. Review the changes, then commit and push `main`.
+3. Publish with `git push origin main:release`, or merge `main` into `release`
+   with a pull request.
 
-Versions containing letters, such as `1.0_alpha` or `1.0-rc1`, are marked as
-pre-releases. The steps are in `.github/workflows/release.yml`.
+The release gets the version in `Cargo.toml`. If that version was already
+released, the last number of the latest release goes up by one instead.
 
 ## Limitations
 
